@@ -141,9 +141,9 @@ void FlutterWindow::RegisterNativeChannels() {
         if (call.method_name() == "setTitle") {
           const auto* title = std::get_if<std::string>(call.arguments());
           if (title != nullptr && hwnd != nullptr) {
-            std::wstring full = L"SpaceSyntaxApp";
+            std::wstring full = L"StreetGraph";
             if (!title->empty()) {
-              full = Utf16FromUtf8(*title) + L" \u2014 SpaceSyntaxApp";
+              full = Utf16FromUtf8(*title) + L" \u2014 StreetGraph";
             }
             ::SetWindowTextW(hwnd, full.c_str());
           }
