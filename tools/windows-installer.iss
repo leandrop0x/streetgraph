@@ -1,39 +1,41 @@
-; SpaceSyntaxApp Windows x64 Per-User Installer (Inno Setup 6/7)
+; StreetGraph Windows x64 1-Click Per-User Automatic Installer (Inno Setup 6/7)
 ; Built via: pwsh -File tools\build-windows-installer.ps1
 ;
-; Required /D defines passed by build-windows-installer.ps1:
-;   MyAppVersion  (e.g. 1.1.0)
-;   MyAppBuild    (e.g. 48)
-;   SourceDir     (path to app\build\windows\x64\runner\Release)
-;   CrtDir        (path to x64\Microsoft.VC143.CRT redistributable DLLs)
-;   IconFile      (path to app\windows\runner\resources\app_icon.ico)
-;   OutputDir     (output directory for SpaceSyntaxApp-Setup-*.exe)
+; Double-clicking StreetGraph-Setup.exe installs automatically into
+; %LOCALAPPDATA%\Programs\StreetGraph (zero admin UAC prompts, zero Next clicks),
+; creates Start Menu & Desktop icons, and launches StreetGraph immediately.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.4.1"
 #endif
 #ifndef MyAppBuild
-  #define MyAppBuild "48"
+  #define MyAppBuild "60"
 #endif
-#define MyAppName "SpaceSyntaxApp"
+#define MyAppName "StreetGraph"
 #define MyAppPublisher "Consilio Operazioni Inc."
-#define MyAppExeName "SpaceSyntaxApp.exe"
+#define MyAppExeName "StreetGraph.exe"
 
 [Setup]
-AppId={{7E8B6C41-4A92-4E3F-B1C0-2D9E7A8F4B12}
+AppId={{9C4D2A73-6E18-4F92-8B35-A1D47C90E521}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion} (Build {#MyAppBuild})
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL=https://github.com/leandrop0x/streetgraph
 DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
+; Streamlined automatic install: double-click -> installs -> launches StreetGraph
+DisableWelcomePage=yes
+DisableDirPage=yes
 DisableProgramGroupPage=yes
-; Per-user install: colleagues never need IT Administrator privileges
+DisableReadyPage=yes
+DisableFinishedPage=yes
+; Per-user install: never requires IT Administrator privileges
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
-OutputBaseFilename=SpaceSyntaxApp-Setup-{#MyAppVersion}-{#MyAppBuild}-x64
+OutputBaseFilename=StreetGraph-Setup-{#MyAppVersion}-{#MyAppBuild}-x64
 SetupIconFile={#IconFile}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
@@ -46,11 +48,8 @@ RestartApplications=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"
-
 [Files]
-; Full Flutter Windows release bundle (SpaceSyntaxApp.exe, ss_ffi.dll, plugins, data\)
+; Full Flutter Windows release bundle (StreetGraph.exe, ss_ffi.dll, plugins, data\)
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; App-local Microsoft Visual C++ x64 CRT DLLs so fresh PCs need no VC++ Redistributable install
 #ifdef CrtDir
@@ -63,8 +62,8 @@ Source: "{#CrtDir}\concrt140.dll"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait skipifsilent

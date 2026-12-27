@@ -4,7 +4,7 @@ project(foreground LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "SpaceSyntaxApp")
+set(BINARY_NAME "StreetGraph")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -107,7 +107,7 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
 
-# Bundle the Rust space syntax engine (ss_ffi.dll) beside SpaceSyntaxApp.exe.
+# Bundle the Rust StreetGraph engine (ss_ffi.dll) beside StreetGraph.exe.
 set(SS_FFI_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../../core/target/release/ss_ffi.dll")
 install(FILES "${SS_FFI_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime OPTIONAL)

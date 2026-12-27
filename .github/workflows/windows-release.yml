@@ -10,7 +10,7 @@ on:
       - 'win-*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   engine-parity:
@@ -125,16 +125,138 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Build, test, and package SpaceSyntaxApp for Windows x64
+      - name: Build, test, and package StreetGraph for Windows x64
+        env:
+          DRIVE_DESKTOP_CLIENT_SECRET: ${{ secrets.DRIVE_DESKTOP_CLIENT_SECRET }}
         shell: pwsh
         run: pwsh -File tools/build-windows.ps1
 
-      - name: Upload Windows x64 portable zip artifact
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $found = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $found) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build single-executable StreetGraph-Setup.exe installer
+        shell: pwsh
+        run: pwsh -File tools/build-windows-installer.ps1
+
+      - name: Read Windows release metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $pub = Get-Content "app/pubspec.yaml" -Raw
+          if ($pub -notmatch '(?m)^version:\s*([^\s+]+)\+(\d+)') { throw "Cannot parse version" }
+          $short = $Matches[1]
+          $build = $Matches[2]
+          $setup = "app/build/windows/StreetGraph-Setup-$short-$build-x64.exe"
+          $zip   = "app/build/windows/StreetGraph-$short+$build-windows-x64.zip"
+          $sha   = (Get-FileHash -Path $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "short=$short" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "build=$build" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "setup=$setup" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip=$zip"     | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "sha256=$sha"  | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload Windows x64 installer and portable zip artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SpaceSyntaxApp-windows-x64
-          path: app/build/windows/SpaceSyntaxApp-*-windows-x64.zip
+          name: StreetGraph-windows-x64
+          path: |
+            app/build/windows/StreetGraph-Setup*.exe
+            app/build/windows/StreetGraph-Setup*.sha256
+            app/build/windows/StreetGraph-*-windows-x64.zip
           if-no-files-found: error
+
+      - name: Publish win-${{ steps.meta.outputs.build }} release on repository
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/win-')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHORT: ${{ steps.meta.outputs.short }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          SETUP: ${{ steps.meta.outputs.setup }}
+          ZIP: ${{ steps.meta.outputs.zip }}
+          SHA256: ${{ steps.meta.outputs.sha256 }}
+        shell: bash
+        run: |
+          TAG="win-${BUILD}"
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<EOF
+          StreetGraph v${SHORT} (Build ${BUILD}) — Windows 10/11 x64 1-Click Installer.
+
+          Download \`StreetGraph-Setup.exe\` and double-click — installs automatically into your user folder (no admin rights required), creates Start Menu & Desktop shortcuts, and launches StreetGraph.
+
+          SHA-256 (\`StreetGraph-Setup.exe\`): \`${SHA256}\`
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" app/build/windows/StreetGraph-Setup.exe "$SETUP" "${SETUP}.sha256" "$ZIP" --clobber
+          else
+            gh release create "$TAG" app/build/windows/StreetGraph-Setup.exe "$SETUP" "${SETUP}.sha256" "$ZIP" \
+              --title "StreetGraph ${SHORT} (Build ${BUILD} — Windows x64)" \
+              --notes-file "$NOTES_FILE" \
+              --latest=false
+          fi
+
+      - name: Mirror Windows installer to public ss-extracts releases
+        if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/win-')) && env.EXTRACTS_TOKEN != ''
+        env:
+          EXTRACTS_TOKEN: ${{ secrets.SS_EXTRACTS_TOKEN }}
+          SHORT: ${{ steps.meta.outputs.short }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          SETUP: ${{ steps.meta.outputs.setup }}
+          ZIP: ${{ steps.meta.outputs.zip }}
+          SHA256: ${{ steps.meta.outputs.sha256 }}
+        shell: bash
+        run: |
+          export GH_TOKEN="$EXTRACTS_TOKEN"
+          REPO="leandrop0x/ss-extracts"
+          TAG="win-${BUILD}"
+          URL="https://github.com/${REPO}/releases/download/${TAG}/StreetGraph-Setup.exe"
+          SUMMARY="StreetGraph ${SHORT} (Build ${BUILD}) for Windows 10/11 x64 — 1-click installer, crisp StreetGraph icon, and fixed Google Drive sign-in."
+
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<EOF
+          StreetGraph v${SHORT} (Build ${BUILD}) — Windows 10/11 x64.
+
+          Download **StreetGraph-Setup.exe** and double-click to install automatically (no admin password needed, creates Desktop & Start Menu shortcuts, and launches StreetGraph).
+
+          SHA-256: \`${SHA256}\`
+          EOF
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" app/build/windows/StreetGraph-Setup.exe "$SETUP" "${SETUP}.sha256" "$ZIP" --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" app/build/windows/StreetGraph-Setup.exe "$SETUP" "${SETUP}.sha256" "$ZIP" --repo "$REPO" \
+              --title "StreetGraph ${SHORT} (Build ${BUILD} — Windows x64)" \
+              --notes-file "$NOTES_FILE" \
+              --latest=false
+          fi
+
+          python - <<PY
+          import json
+          data = {
+              "build": int("${BUILD}"),
+              "short": "${SHORT}",
+              "url": "${URL}",
+              "sha256": "${SHA256}",
+              "notes": "${SUMMARY}",
+          }
+          with open("app/build/windows/win-latest.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+          PY
+
+          if gh release view win-latest --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload win-latest app/build/windows/win-latest.json app/build/windows/StreetGraph-Setup.exe --repo "$REPO" --clobber
+          else
+            gh release create win-latest app/build/windows/win-latest.json app/build/windows/StreetGraph-Setup.exe --repo "$REPO" \
+              --title "Latest Windows build manifest" \
+              --notes "Fixed manifest & 1-click StreetGraph-Setup.exe installer for Windows 10/11 x64." \
+              --latest=false
+          fi
 
   linux-app:
     name: Build & Verify Linux x64 App

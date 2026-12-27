@@ -16,6 +16,7 @@ import '../rerun.dart';
 import '../study_store.dart';
 import '../thumbnail.dart';
 import '../cloud_sync.dart';
+import '../drive_oauth.dart' show launchExternalUrl;
 import '../drive_sync.dart';
 import '../tiles.dart';
 import '../mercator.dart' as merc;
@@ -1837,10 +1838,10 @@ class _StudiesScreenState extends State<StudiesScreen> with WidgetsBindingObserv
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                   ),
                   onPressed: () async {
-                    try {
-                      await Process.run(
-                          Platform.isLinux ? 'xdg-open' : 'open', [info.url]);
-                    } catch (_) {}
+                    final uri = Uri.tryParse(info.url);
+                    if (uri != null) {
+                      await launchExternalUrl(uri);
+                    }
                   },
                   child: const Text('Download',
                       style: TextStyle(fontWeight: FontWeight.w600)),

@@ -312,7 +312,10 @@ Future<({int statusCode, String body})> _defaultTokenPost(
 /// Launches [uri] in the OS default browser on desktop platforms.
 typedef BrowserLauncher = Future<bool> Function(Uri uri);
 
-Future<bool> _defaultLaunchBrowser(Uri uri) async {
+/// Launches [uri] in the OS default browser on desktop platforms without
+/// passing query parameters through a shell parser (critical on Windows,
+/// where `cmd /c start` splits on `&` and drops `response_type=code`).
+Future<bool> launchExternalUrl(Uri uri) async {
   final s = uri.toString();
   try {
     if (Platform.isMacOS) {
@@ -324,12 +327,30 @@ Future<bool> _defaultLaunchBrowser(Uri uri) async {
       return r.exitCode == 0;
     }
     if (Platform.isWindows) {
-      final r = await Process.run('cmd', ['/c', 'start', '', s]);
-      return r.exitCode == 0;
+      final r = await Process.run(
+        'powershell',
+        const [
+          '-NoProfile',
+          '-NonInteractive',
+          '-WindowStyle',
+          'Hidden',
+          '-Command',
+          r'Start-Process -FilePath $env:STREETGRAPH_OPEN_URL',
+        ],
+        environment: {'STREETGRAPH_OPEN_URL': s},
+      );
+      if (r.exitCode == 0) return true;
+      final fb = await Process.run(
+        'rundll32',
+        ['url.dll,FileProtocolHandler', s],
+      );
+      return fb.exitCode == 0;
     }
   } catch (_) {}
   return false;
 }
+
+Future<bool> _defaultLaunchBrowser(Uri uri) => launchExternalUrl(uri);
 
 /// Manages PKCE sign-in, token refresh, and sign-out for desktop & iOS.
 class DriveOAuthClient {
